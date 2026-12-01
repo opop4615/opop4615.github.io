@@ -126,7 +126,9 @@ h3.h { font-size: 14px; margin: 0 0 6px; }
 .find { display: flex; gap: 8px; margin: 0 0 8px; }
 .find input { flex: 1; min-width: 0; width: auto; font: inherit; font-size: 16px; min-height: 42px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--ink); -webkit-appearance: none; appearance: none; }
 .find input::-webkit-search-cancel-button { -webkit-appearance: none; }
-.find button { flex: none; }
+.find button, .find select { flex: none; }
+.find select { max-width: 40%; }
+#cctable tbody tr { cursor: pointer; }
 #hallfound { margin: 0 0 14px; }
 #hallfound:empty { display: none; }
 .runs li[data-who] { cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -357,6 +359,11 @@ footer { border-top: 1px solid var(--border); padding-top: var(--s3); margin-top
         <div class="who" id="halltoday" style="margin-bottom:0"></div>
       </section>
     </div>
+    <section class="card" id="cc">
+      <h2>나라별 <small>명부 기준 · 1.7.0부터 나라가 실린다</small></h2>
+      <p class="sub" id="ccsub"></p>
+      <div class="scroll"><table id="cctable"></table></div>
+    </section>
     <section class="card" id="changes">
       <div class="card-h">
         <h2>달라진 것</h2>
@@ -526,6 +533,7 @@ footer { border-top: 1px solid var(--border); padding-top: var(--s3); margin-top
       <p class="sub" id="runsub"></p>
       <form class="find" id="findform" role="search" autocomplete="off">
         <input id="hallq" type="search" inputmode="search" enterkeyhint="search" placeholder="이름으로 찾기" aria-label="명부에 올린 이름으로 찾기">
+        <select id="hallcc" aria-label="나라로 거르기"></select>
         <button type="button" id="hallall">사람별로 보기</button>
       </form>
       <ul class="runs" id="hallfound" style="columns:auto"></ul>
@@ -639,7 +647,8 @@ async function ghFile(path) {
 // 명부 한 줄의 칸을 고르게 한다 (수집기의 hall_row와 같은 칸)
 function fsRow(o) {
   o.t = Date.parse(o.at);
-  o.uid = String(o.uid || o.id || ""); o.name = String(o.name || ""); o.senior = String(o.senior || ""); o.mvp = String(o.mvp || ""); o.ver = String(o.ver || ""); o.why = String(o.why || ""); // why는 1.3.1부터 쓰러진 판에만 있다(옛 수집본에는 칸이 없다)
+  o.uid = String(o.uid || o.id || ""); o.name = String(o.name || ""); o.senior = String(o.senior || ""); o.mvp = String(o.mvp || ""); o.ver = String(o.ver || ""); o.why = String(o.why || ""); o.cc = /^[A-Z]{2}$/.test(o.cc || "") ? o.cc : ""; // cc는 1.7.0부터(기기 언어·지역 설정의 나라)
+  // why는 1.3.1부터 쓰러진 판에만 있다(옛 수집본에는 칸이 없다)
   for (const k of ["rank", "kills", "drowned", "islands", "risk", "score", "mvpd", "secs"]) o[k] = Number(o[k]) || 0;
   o.win = o.win === true;
   o.mods = Array.isArray(o.mods) ? o.mods.map(String) : [];
@@ -683,7 +692,7 @@ function fsVal(f) {
 }
 
 // 명부: 시각이 since 이후인 기록만 시각 차례로. 돌려받은 줄 수만큼만 읽기 한도를 쓴다 — 명부를 통째로 읽지 않는다
-const HALL_FIELDS = ["at", "uid", "name", "senior", "rank", "kills", "drowned", "islands", "risk", "score", "win", "ver", "paint", "mods", "mvp", "mvpd", "top", "why", "secs"];
+const HALL_FIELDS = ["at", "uid", "name", "senior", "rank", "kills", "drowned", "islands", "risk", "score", "win", "ver", "paint", "mods", "mvp", "mvpd", "top", "why", "secs", "cc"];
 const HALL_OVERLAP = 30 * 60000; // 규칙이 기록의 시각을 서버 시계 ±10분까지 받는다 — 겹쳐 읽고 문서 번호로 거른다
 async function hallSince(since) {
   const out = [], seen = new Set();
@@ -767,6 +776,8 @@ function applyRows() {
   S.rows = out.size ? all.filter(r => !out.has(r.uid)) : all;
   S.skipped = all.length - S.rows.length;
   S.ppl = null;
+  S.ccOf = new Map(); // 사람의 나라 = 가장 최근 판에 실린 것(1.6 이하 판에는 없다)
+  for (const r of S.rows.slice().sort((a, b) => a.t - b.t)) if (r.cc) S.ccOf.set(r.uid, r.cc);
   S.stats = all.length ? hallStats(S.rows) : null;
   if (!S.stats) return;
   // 최근 며칠만 읽었으면 누적은 모른다 — 오늘 것만 싣는다
@@ -940,7 +951,7 @@ function render() {
   $("notice").innerHTML =
     (!snap && !S.busy ? `<div class="warnbox"><b>아직 서버 수집본이 없다.</b> 첫 수집이 돌면(매시 7분·37분 무렵, 또는 ‘서버 수집 ↗’에서 Run workflow) 글 반응·다룬 곳·스토어가 채워진다.</div>` : "") +
     (S.partial ? `<div class="warnbox"><b>명부는 최근 ${NOCACHE_DAYS}일 기록만 직접 읽었다.</b> 모아 둔 기록이 아직 없어서다 — 누적과 그 전 날짜는 서버 수집이 돈 뒤에 나온다.</div>` : "");
-  const parts = [["한눈에", () => renderKpis(m)], ["달라진 것", () => renderChanges(m)], ["날짜별 플레이", renderHall], ["신병 문턱", renderRookie], ["플레이 기록", renderRuns],
+  const parts = [["한눈에", () => renderKpis(m)], ["달라진 것", () => renderChanges(m)], ["날짜별 플레이", renderHall], ["신병 문턱", renderRookie], ["나라별", renderCc], ["플레이 기록", renderRuns],
     ["내 글 반응", renderPosts], ["다룬 곳", renderMentions], ["스토어", renderStore], ["반응 숫자", () => renderReactKpis(m)], ["플레이 기록(날짜별)", renderEvPlay],
     ["신병·이탈", renderEvNewbie], ["결제", renderPay], ["대전", renderPvp], ["못 읽은 것", renderErrors], ["지금 볼 것", renderTodo]];
   for (const [name, f] of parts) try { f(); } catch (e) { console.error(name, e); S.drawErr = (S.drawErr || []).filter(x => x.what !== name).concat({ what: name, why: String(e && e.message || e) }); }
@@ -1386,13 +1397,37 @@ function drawColumns(el, days) {
 
 // 기록 한 줄 (플레이 기록 · 그 사람의 다른 판이 같이 쓴다)
 function runLine(r, cur) {
-  return `<li data-run="${esc(r.id)}" role="button" tabindex="0"${cur === true ? ' class="cur"' : ""}><div class="r1"><b>${esc(r.name || "이름 없음")}</b><span class="cls">${esc(rankName(r.rank))}</span><span class="tm">${esc(mdhm(r.t))}<span class="go">›</span></span></div>` +
+  return `<li data-run="${esc(r.id)}" role="button" tabindex="0"${cur === true ? ' class="cur"' : ""}><div class="r1"><b>${S.ccOf.get(r.uid) ? ccFlag(S.ccOf.get(r.uid)) + " " : ""}${esc(r.name || "이름 없음")}</b><span class="cls">${esc(rankName(r.rank))}</span><span class="tm">${esc(mdhm(r.t))}<span class="go">›</span></span></div>` +
     `<div class="r2">${r.win ? '<b class="up">지도 끝 도달</b>' : esc(reachText(r))} · 처치 ${nf(r.kills)} · 입수 ${nf(r.drowned)} · ${nf(r.score)}점 · 부품 ${nf(r.mods.length)}개${r.mvp ? ` · 주력 ${esc(srcName(r.mvp))}` : ""}${r.ver ? ` <span class="tag">${esc(r.ver)}</span>` : ""}</div></li>`;
 }
 
+// ---- 나라별(2026-12-01 사용자). 나라 이름은 브라우저의 지역 이름표, 깃발은 두 글자를 깃발 글자로
+const CCN = (() => { try { return new Intl.DisplayNames(["ko"], { type: "region" }); } catch (e) { return null; } })();
+function ccFlag(c) { return c ? String.fromCodePoint(...[...c].map(x => 0x1F1A5 + x.charCodeAt(0))) : ""; }
+function ccName(c) { if (!c) return "나라 모름"; let n = c; try { n = (CCN && CCN.of(c)) || c; } catch (e) {} return `${ccFlag(c)} ${n}`; }
+function ccPick() { const v = $("hallcc").value; return v === "-" ? null : v; } // null 전체 · "" 나라 모름 · "KR"…
+function ccRows(rows) { const c = ccPick(); return c === null ? rows : rows.filter(r => (S.ccOf.get(r.uid) || "") === c); }
+function renderCc() {
+  const today = dayKey(Date.now()), wk = Date.now() - 7 * 86400000, by = new Map();
+  for (const r of S.rows) {
+    const c = S.ccOf.get(r.uid) || "";
+    let x = by.get(c); if (!x) by.set(c, x = { c, ppl: new Set(), td: new Set(), w7: new Set(), runs: 0, wins: 0 });
+    x.ppl.add(r.uid); x.runs++; if (r.win) x.wins++;
+    if (r.t >= wk) x.w7.add(r.uid);
+    if (dayKey(r.t) === today) x.td.add(r.uid);
+  }
+  const list = [...by.values()].sort((a, b) => (!a.c) - (!b.c) || b.ppl.size - a.ppl.size), known = list.filter(x => x.c);
+  $("ccsub").textContent = known.length ? `나라가 실린 사람 ${nf(known.reduce((a, x) => a + x.ppl.size, 0))}명 · ${nf(known.length)}개 나라. 사람의 나라 = 가장 최근 판에 실린 것(기기 언어·지역 설정). 1.6 이하만 한 사람은 ‘나라 모름’. 줄을 누르면 그 나라의 기록.` : "아직 나라가 실린 기록이 없다.";
+  $("cctable").innerHTML = list.length ? `<thead><tr><th>나라</th><th class="n">사람</th><th class="n">오늘</th><th class="n">최근 7일</th><th class="n">판</th><th class="n">지도 끝</th></tr></thead><tbody>` +
+    list.map(x => `<tr data-cc="${esc(x.c)}"><td class="nw">${x.c ? esc(ccName(x.c)) : '<span class="muted">나라 모름 (1.6 이하)</span>'}</td><td class="n">${nf(x.ppl.size)}명</td><td class="n">${nf(x.td.size)}명</td><td class="n">${nf(x.w7.size)}명</td><td class="n">${nf(x.runs)}</td><td class="n">${x.wins ? nf(x.wins) : '<span class="muted">0</span>'}</td></tr>`).join("") + "</tbody>" : "";
+  const sel = $("hallcc"), keep = sel.value || "-";
+  sel.innerHTML = `<option value="-">모든 나라</option>` + list.map(x => `<option value="${esc(x.c)}">${esc(x.c ? ccName(x.c) : "나라 모름")} · ${nf(x.ppl.size)}명</option>`).join("");
+  sel.value = [...sel.options].some(o => o.value === keep) ? keep : "-";
+}
+
 function renderRuns() {
-  const rows = S.rows.slice().sort((a, b) => b.t - a.t);
-  $("runsub").textContent = rows.length ? `명부에 오른 ${nf(rows.length)}판${S.partial ? ` (최근 ${NOCACHE_DAYS}일)` : ""}. 한 줄 = 한 판 — 어디까지 갔나 · 처치 · 입수 · 점수 · 부품 수 · 주력 무기 · 게임 버전.` : S.busy ? "읽는 중…" : "아직 기록이 없다.";
+  const rows = ccRows(S.rows).sort((a, b) => b.t - a.t);
+  $("runsub").textContent = rows.length ? `${ccPick() === null ? "" : (ccPick() ? ccName(ccPick()) : "나라 모름") + " · "}명부에 오른 ${nf(rows.length)}판${S.partial ? ` (최근 ${NOCACHE_DAYS}일)` : ""}. 한 줄 = 한 판 — 어디까지 갔나 · 처치 · 입수 · 점수 · 부품 수 · 주력 무기 · 게임 버전.` : S.busy ? "읽는 중…" : "아직 기록이 없다.";
   $("hallrecent").innerHTML = rows.slice(0, S.recentN).map(r => runLine(r)).join("");
   $("recentmore").style.display = rows.length > S.recentN ? "" : "none";
   $("recentmore").textContent = `더 보기 (남은 ${nf(Math.max(0, rows.length - S.recentN))}판)`;
@@ -1400,14 +1435,14 @@ function renderRuns() {
 
 function personLine(p) {
   const other = p.names.filter(n => n !== p.name);
-  return `<li data-who="${esc(p.uid)}" role="button" tabindex="0"><div class="r1"><b>${esc(p.name)}</b>${other.length ? `<span class="cls">전에 ${other.map(esc).join(", ")}</span>` : ""}<span class="tm">${esc(mdhm(p.last))}<span class="go">›</span></span></div>` +
+  return `<li data-who="${esc(p.uid)}" role="button" tabindex="0"><div class="r1"><b>${S.ccOf.get(p.uid) ? ccFlag(S.ccOf.get(p.uid)) + " " : ""}${esc(p.name)}</b>${other.length ? `<span class="cls">전에 ${other.map(esc).join(", ")}</span>` : ""}<span class="tm">${esc(mdhm(p.last))}<span class="go">›</span></span></div>` +
     `<div class="r2">${nf(p.runs.length)}판 · ${nf(p.days)}일${p.wins ? ` · <span class="up">지도 끝 ${nf(p.wins)}판</span>` : ""} · 가장 멀리 ${esc(reachText(p.far))} · 최고 ${nf(p.best)}점</div></li>`;
 }
 function renderFound() {
   const q = norm($("hallq").value), el = $("hallfound");
   if (!q && !S.showAll) { el.innerHTML = ""; $("hallall").textContent = "사람별로 보기"; return; }
   if (!S.rows.length) { el.innerHTML = `<li class="muted">명부 기록을 아직 못 읽었다 — 새로고침해 보세요.</li>`; return; }
-  const all = people(), hit = q ? all.filter(p => p.names.some(n => norm(n).includes(q))) : all;
+  const cc = ccPick(), all = cc === null ? people() : people().filter(p => (S.ccOf.get(p.uid) || "") === cc), hit = q ? all.filter(p => p.names.some(n => norm(n).includes(q))) : all;
   $("hallall").textContent = S.showAll && !q ? "접기" : "사람별로 보기";
   el.innerHTML = hit.length ? `<li class="muted" style="font-size:13px;padding:2px 0 6px">${q ? `“${esc($("hallq").value.trim())}” · ` : ""}${nf(hit.length)}명${q ? "" : " (마지막으로 온 차례)"}</li>` + hit.slice(0, 100).map(personLine).join("")
     : `<li class="muted">“${esc($("hallq").value.trim())}”이 든 이름이 없다. 명부에 이름을 올린 ${nf(all.length)}명 가운데서 찾는다.</li>`;
@@ -1694,6 +1729,8 @@ addEventListener("hashchange", () => { if (!/^#(who|run)-/.test(location.hash)) 
 $("hallq").addEventListener("input", renderFound);
 $("findform").addEventListener("submit", ev => { ev.preventDefault(); $("hallq").blur(); renderFound(); });
 $("hallall").addEventListener("click", () => { S.showAll = !S.showAll || !!$("hallq").value; $("hallq").value = ""; renderFound(); });
+$("hallcc").addEventListener("change", () => { S.recentN = RECENT_STEP; renderRuns(); renderFound(); });
+$("cctable").addEventListener("click", ev => { const tr = ev.target.closest("tr[data-cc]"); if (!tr) return; $("hallcc").value = tr.dataset.cc; S.recentN = RECENT_STEP; renderRuns(); renderFound(); const t = document.querySelector('[data-tab="log"]'); if (t) t.click(); });
 $("recentmore").addEventListener("click", () => { S.recentN += RECENT_STEP; renderRuns(); });
 initTabs();
 S.busy = true; // 첫 읽기가 끝나기 전에 '없다'를 띄우지 않게
