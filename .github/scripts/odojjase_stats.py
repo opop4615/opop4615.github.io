@@ -31,8 +31,9 @@ KST = timezone(timedelta(hours=9))
 KEEP = 2 * 24 * 21  # history.jsonl에 남길 줄 수(30분마다 약 3주)
 HALL_CACHE = "hall_rows.json"
 # 칸이 바뀌면 hall()이 한 번 통째로 다시 읽는다. 페이지의 fsRow()와 맞춘다
-HALL_COLS = ["id", "at", "uid", "name", "senior", "rank", "kills", "drowned", "islands", "risk", "score", "win", "ver", "paint", "mods", "mvp", "mvpd", "top", "why", "secs"]
-HALL_FIELDS = ["at", "uid", "name", "senior", "rank", "kills", "drowned", "islands", "risk", "score", "win", "ver", "paint", "mods", "mvp", "mvpd", "top", "why", "secs"]
+# cc: 기기 지역 설정의 나라(1.7.0부터, 명부 국기). 칸이 바뀌면 한 번 통째로 다시 읽는다(명부 약 7천 줄)
+HALL_COLS = ["id", "at", "uid", "name", "senior", "rank", "kills", "drowned", "islands", "risk", "score", "win", "ver", "paint", "mods", "mvp", "mvpd", "top", "why", "secs", "cc"]
+HALL_FIELDS = ["at", "uid", "name", "senior", "rank", "kills", "drowned", "islands", "risk", "score", "win", "ver", "paint", "mods", "mvp", "mvpd", "top", "why", "secs", "cc"]
 HALL_OVERLAP = timedelta(minutes=30)  # 규칙(firestore.rules)이 기록의 시각을 서버 시계 ±10분까지 받는다 — 늦은 시계로 올라온 줄을 안 놓치게 겹쳐 읽는다
 HALL_EPOCH = "2000-01-01T00:00:00Z"
 
