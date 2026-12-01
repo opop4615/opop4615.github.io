@@ -520,6 +520,8 @@ footer { border-top: 1px solid var(--border); padding-top: var(--s3); margin-top
       <h2>스토어 · 리뷰 · 유튜브</h2>
       <p class="sub">한국 스토어. 실제 설치 수와 판매는 앱스토어 커넥트·플레이 콘솔에서만 보인다(기록 탭의 ‘직접 볼 곳’).</p>
       <div class="pg" id="storecards" style="margin-top:0"></div>
+      <h3 class="h gap">앱스토어 순위 <span>· 애플 공개 차트(200위까지), 숫자 옆은 기준 시점 대비. 플레이는 공개 차트가 없어 못 잰다</span></h3>
+      <div class="scroll"><table id="iosrank"></table></div>
       <div class="grid2" style="margin-top:16px"><div id="rev-ios"></div><div id="rev-play"></div></div>
       <h3 class="h gap">공식 트레일러</h3>
       <div class="scroll"><table id="yt"></table></div>
@@ -1579,6 +1581,15 @@ function renderStore() {
   };
   block("rev-ios", "앱스토어 리뷰", snap.reviews, ios ? ios.ratings : null);
   block("rev-play", "플레이 리뷰", snap.play_reviews, play ? play.ratings : null);
+  // 앱스토어 순위: 나라 줄 × (무료·매출 × 전체 앱·게임·액션·전략) 칸
+  const rk = snap.ios_rank || [], CCN = { kr: "한국", jp: "일본", us: "미국", tw: "대만", hk: "홍콩" }, GN = [["all", "전체 앱"], ["games", "게임"], ["action", "액션"], ["strategy", "전략"]];
+  const cell = (cc, kind, g) => { const r = rk.find(x => x.cc === cc && x.kind === kind && x.genre === g); if (!r) return `<td class="n muted">—</td>`;
+    if (!r.rank) return `<td class="n muted">${r.of ? "200위 밖" : "못 읽음"}</td>`;
+    const was = b.m[`rank.${cc}.${kind}.${g}`], d = was != null && was !== r.rank ? ` <span class="${r.rank < was ? "up" : "down"}">${r.rank < was ? "▲" : "▼"}${nf(Math.abs(was - r.rank))}</span>` : "";
+    return `<td class="n"><b>${nf(r.rank)}</b>위${d}</td>`; };
+  $("iosrank").innerHTML = rk.length ? `<thead><tr><th>나라</th>${GN.map(([, n]) => `<th class="n">무료 · ${n}</th>`).join("")}${GN.slice(1).map(([, n]) => `<th class="n">매출 · ${n}</th>`).join("")}</tr></thead><tbody>` +
+    Object.keys(CCN).filter(cc => rk.some(x => x.cc === cc)).map(cc => `<tr><td class="nw">${CCN[cc]}</td>${GN.map(([g]) => cell(cc, "free", g)).join("")}${GN.slice(1).map(([g]) => cell(cc, "gross", g)).join("")}</tr>`).join("") + "</tbody>"
+    : `<tbody><tr><td class="empty">다음 수집부터 나온다.</td></tr></tbody>`;
   const vs = videos();
   $("yt").innerHTML = vs.length ? `<thead><tr><th>영상</th><th class="w-only">올린 날</th><th class="n">조회</th><th class="n">변화</th></tr></thead><tbody>` + vs.map(v => {
     const was = b.m["yt.v." + v.id], d = was != null && v.views != null && (v.views > was || was - v.views >= YT_MIN) ? `<span class="${v.views > was ? "up" : "down"}">${v.views > was ? "+" : ""}${nf(v.views - was)}</span>` : "";

@@ -393,6 +393,30 @@ def ios_lookup():
             "rating": r.get("averageUserRating"), "ratings": r.get("userRatingCount", 0)}
 
 
+# 앱스토어 순위(2026-12-02 사용자 "항목별 순위"): 애플 공개 차트 피드(itunes rss, 200위까지).
+# 나라 × (무료·매출) × (전체 앱·게임·액션·전략). 200위 밖이면 None. 플레이는 공개 차트가 없어 못 잰다
+IOS_RANK_CC = ["kr", "jp", "us", "tw", "hk"]
+IOS_RANK_KINDS = [("free", "topfreeapplications"), ("gross", "topgrossingapplications")]
+IOS_RANK_GENRES = [("all", None), ("games", 6014), ("action", 7001), ("strategy", 7017)]
+
+
+def ios_ranks():
+    out = []
+    for cc in IOS_RANK_CC:
+        for kind, feed in IOS_RANK_KINDS:
+            for gk, gid in IOS_RANK_GENRES:
+                url = "https://itunes.apple.com/%s/rss/%s/limit=200/%sjson" % (cc, feed, ("genre=%d/" % gid) if gid else "")
+                try:
+                    es = get_json(url).get("feed", {}).get("entry", []) or []
+                    ids = [e.get("id", {}).get("attributes", {}).get("im:id") for e in es]
+                    rank = ids.index(str(IOS_ID)) + 1 if str(IOS_ID) in ids else None
+                    out.append({"cc": cc, "kind": kind, "genre": gk, "rank": rank, "of": len(ids)})
+                except Exception as e:
+                    out.append({"cc": cc, "kind": kind, "genre": gk, "rank": None, "of": 0, "err": why(e)})
+                time.sleep(0.3)
+    return out
+
+
 def ios_reviews():
     d = get_json("https://itunes.apple.com/kr/rss/customerreviews/page=1/id=%d/sortby=mostrecent/json" % IOS_ID)
     out = []
@@ -725,6 +749,9 @@ def metrics(s):
         for k in ("views", "likes", "comments"):
             if isinstance(p.get(k), int):
                 m["post.%s.%s" % (p["key"], k)] = p[k]
+    for r in s.get("ios_rank") or []:   # 순위 추이(200위 밖은 남기지 않는다)
+        if r.get("rank"):
+            m["rank.%s.%s.%s" % (r["cc"], r["kind"], r["genre"])] = r["rank"]
     a = s.get("ios") or {}
     if a.get("listed"):
         m["ios.ratings"] = a.get("ratings", 0)
@@ -759,13 +786,14 @@ def main():
     s["posts"] = posts(prev.get("posts"))
     s["ios"] = step("앱스토어 페이지", ios_lookup)
     s["reviews"] = step("앱스토어 리뷰", ios_reviews)
+    s["ios_rank"] = step("앱스토어 순위", ios_ranks)
     s["play"] = step("플레이 페이지", play_app)
     time.sleep(2)
     s["play_reviews"] = step("플레이 리뷰", play_reviews)
     s["youtube"] = step("유튜브", youtube, prev.get("youtube"))
     s["mentions"] = step("다른 곳에서 다룬 것", mentions, prev.get("mentions"), s["posts"])
     # 통째로 못 읽은 갈래는 지난 값을 둔다(errors에는 남는다). 리뷰 목록은 가끔 비어 온다 — 그럴 때도 지난 목록을 둔다
-    for k in ["hall", "ev", "ios", "play", "youtube", "mentions"]:
+    for k in ["hall", "ev", "ios", "ios_rank", "play", "youtube", "mentions"]:
         if s[k] is None and prev.get(k):
             s[k] = prev[k]
     for k in ["reviews", "play_reviews"]:
