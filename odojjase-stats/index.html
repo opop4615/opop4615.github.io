@@ -360,7 +360,7 @@ footer { border-top: 1px solid var(--border); padding-top: var(--s3); margin-top
       </section>
     </div>
     <section class="card" id="cc">
-      <h2>나라별 <small>명부 기준 · 1.7.0부터 나라가 실린다</small></h2>
+      <h2>나라별 <small>명부 기준 · 1.6 이하 기록은 한국</small></h2>
       <p class="sub" id="ccsub"></p>
       <div class="scroll"><table id="cctable"></table></div>
     </section>
@@ -777,7 +777,7 @@ function applyRows() {
   S.skipped = all.length - S.rows.length;
   S.ppl = null;
   S.ccOf = new Map(); // 사람의 나라 = 가장 최근 판에 실린 것(1.6 이하 판에는 없다)
-  for (const r of S.rows.slice().sort((a, b) => a.t - b.t)) if (r.cc) S.ccOf.set(r.uid, r.cc);
+  for (const r of S.rows.slice().sort((a, b) => a.t - b.t)) S.ccOf.set(r.uid, r.cc || S.ccOf.get(r.uid) || "KR"); // 나라가 없는 기록(1.6 이하)은 한국으로(게임 명부와 같다, 사용자)
   S.stats = all.length ? hallStats(S.rows) : null;
   if (!S.stats) return;
   // 최근 며칠만 읽었으면 누적은 모른다 — 오늘 것만 싣는다
@@ -1417,7 +1417,7 @@ function renderCc() {
     if (dayKey(r.t) === today) x.td.add(r.uid);
   }
   const list = [...by.values()].sort((a, b) => (!a.c) - (!b.c) || b.ppl.size - a.ppl.size), known = list.filter(x => x.c);
-  $("ccsub").textContent = known.length ? `나라가 실린 사람 ${nf(known.reduce((a, x) => a + x.ppl.size, 0))}명 · ${nf(known.length)}개 나라. 사람의 나라 = 가장 최근 판에 실린 것(기기 언어·지역 설정). 1.6 이하만 한 사람은 ‘나라 모름’. 줄을 누르면 그 나라의 기록.` : "아직 나라가 실린 기록이 없다.";
+  $("ccsub").textContent = known.length ? `${nf(known.length)}개 나라. 사람의 나라 = 가장 최근 판에 실린 것(기기 언어·지역 설정). 나라가 안 실린 1.6 이하 기록은 한국으로 센다. 줄을 누르면 그 나라의 기록.` : "아직 나라가 실린 기록이 없다.";
   $("cctable").innerHTML = list.length ? `<thead><tr><th>나라</th><th class="n">사람</th><th class="n">오늘</th><th class="n">최근 7일</th><th class="n">판</th><th class="n">지도 끝</th></tr></thead><tbody>` +
     list.map(x => `<tr data-cc="${esc(x.c)}"><td class="nw">${x.c ? esc(ccName(x.c)) : '<span class="muted">나라 모름 (1.6 이하)</span>'}</td><td class="n">${nf(x.ppl.size)}명</td><td class="n">${nf(x.td.size)}명</td><td class="n">${nf(x.w7.size)}명</td><td class="n">${nf(x.runs)}</td><td class="n">${x.wins ? nf(x.wins) : '<span class="muted">0</span>'}</td></tr>`).join("") + "</tbody>" : "";
   const sel = $("hallcc"), keep = sel.value || "-";
