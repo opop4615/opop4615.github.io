@@ -473,6 +473,25 @@ footer { border-top: 1px solid var(--border); padding-top: var(--s3); margin-top
       <div id="paydays"></div>
     </section>
   </div>
+  <div class="tabpanel" id="p-pvp" role="tabpanel" hidden>
+    <section class="card" id="pvpfun">
+      <h2>명예해병대전 <small>플레이 기록 · 1.7.0부터</small></h2>
+      <p class="sub" id="pvpsub"></p>
+      <div id="pvpfunnel"></div>
+    </section>
+    <section class="card" id="pvpcmp">
+      <h2>대전 한 사람과 안 한 사람 <small>1.7.0 이상을 쓰는 사람끼리</small></h2>
+      <div id="pvpcmpbody"></div>
+    </section>
+    <section class="card" id="pvpend">
+      <h2>판 <small>임무·끝난 까닭</small></h2>
+      <div id="pvpendbody"></div>
+    </section>
+    <section class="card" id="pvpday">
+      <h2>날짜별 <small>횟수</small></h2>
+      <div id="pvpdays"></div>
+    </section>
+  </div>
 
   <!-- 반응 -->
   <div class="tabpanel" id="p-react" role="tabpanel" hidden>
@@ -923,7 +942,7 @@ function render() {
     (S.partial ? `<div class="warnbox"><b>명부는 최근 ${NOCACHE_DAYS}일 기록만 직접 읽었다.</b> 모아 둔 기록이 아직 없어서다 — 누적과 그 전 날짜는 서버 수집이 돈 뒤에 나온다.</div>` : "");
   const parts = [["한눈에", () => renderKpis(m)], ["달라진 것", () => renderChanges(m)], ["날짜별 플레이", renderHall], ["신병 문턱", renderRookie], ["플레이 기록", renderRuns],
     ["내 글 반응", renderPosts], ["다룬 곳", renderMentions], ["스토어", renderStore], ["반응 숫자", () => renderReactKpis(m)], ["플레이 기록(날짜별)", renderEvPlay],
-    ["신병·이탈", renderEvNewbie], ["결제", renderPay], ["못 읽은 것", renderErrors], ["지금 볼 것", renderTodo]];
+    ["신병·이탈", renderEvNewbie], ["결제", renderPay], ["대전", renderPvp], ["못 읽은 것", renderErrors], ["지금 볼 것", renderTodo]];
   for (const [name, f] of parts) try { f(); } catch (e) { console.error(name, e); S.drawErr = (S.drawErr || []).filter(x => x.what !== name).concat({ what: name, why: String(e && e.message || e) }); }
   if (S.drawErr && S.drawErr.length) $("errwrap").style.display = "", $("errors").insertAdjacentHTML("afterbegin", `<p class="note bad-c" style="margin-bottom:8px">그리다 막힌 곳: ${S.drawErr.map(x => esc(x.what + " (" + x.why + ")")).join(" · ")}</p>`);
   tabBadges();
@@ -1096,6 +1115,34 @@ function renderEvNewbie() {
 }
 
 // ---- 결제 탭
+const PVP_STEPS = [["people", "상대를 찾아 본 사람", ""], ["matched_people", "상대가 잡힌 사람", ""], ["played_people", "판을 끝까지 한 사람", "결과 화면까지"]];
+const PVP_MODE = { battle: "표지 점령", laps: "뺑뺑이", rescue: "구출" };
+const PVP_WHY = { end: "끝까지 함", quit: "내가 나감", foe_quit: "상대가 나감", foe_drop: "상대 연결 끊김", my_drop: "내 인터넷 끊김", away: "앱을 내려 둠", away_n: "앱을 내려 둠(상대 알림)", bye: "상대가 떠남", lose: "패배", void: "무효", other: "그 밖" };
+function renderPvp() {
+  const e = evOk(), p = e && e.pvp, ids = ["pvpfunnel", "pvpcmpbody", "pvpendbody", "pvpdays"];
+  if (!e || !p) { const nt = e ? `<p class="note">다음 수집부터 나온다</p>` : evNote(); $("pvpsub").textContent = ""; for (const id of ids) $(id).innerHTML = nt; return; }
+  const sec = v => uu(v, "초"), finds = n0(p.pvpm) + n0(p.pvpx);
+  $("pvpsub").textContent = `이름을 정한 사람의 기록만. 작전 1을 깬 사람에게 열린다. 한 판은 두 사람이 한 줄씩 남겨 판 수는 줄 수의 절반쯤이다.`;
+  $("pvpfunnel").innerHTML = funnelHtml(PVP_STEPS, p) +
+    `<div class="minis">` + [["찾기 → 잡힘", pct(n0(p.pvpm), finds), `${nf(n0(p.pvpm))}/${nf(finds)}번`], ["기다리다 그만둠", uu(n0(p.pvpx), "번"), p.giveup == null ? "" : `보통 ${nf(p.giveup)}초 기다림`], ["잡힐 때까지", sec(p.wait), "가운데 값"],
+      ["연결 실패", uu(n0(p.pvpf), "번"), n0(p.pvpm) ? "잡힌 것의 " + pct(n0(p.pvpf), n0(p.pvpm)) : ""], ["끝난 판", uu(Math.round(n0(p.rows) / 2), "판쯤"), p.len == null ? "" : `한 판 ${nf(p.len)}초`]]
+      .map(([l, v, s]) => `<div><span>${l}</span><b${l === "연결 실패" && n0(p.pvpf) ? ' class="warn-c"' : ""}>${v}</b>${s ? `<em>${s}</em>` : ""}</div>`).join("") + `</div>`;
+  const g = p.grp || {}, gr = (k, l) => { const x = g[k] || {}, n = n0(x.n);
+    return `<tr><td>${l}</td><td class="n">${nf(n)}</td><td class="n">${n ? (n0(x.days) / n).toFixed(1) : "—"}</td><td class="n">${n ? pct(n0(x.back), n) : "—"}</td><td class="n">${n ? pct(n0(x.buy), n) : "—"} <span class="muted">${nf(n0(x.buy))}명</span></td></tr>`; };
+  $("pvpcmpbody").innerHTML = `<div class="scroll"><table><thead><tr><th></th><th class="n">사람</th><th class="n">온 날 수</th><th class="n">다른 날 다시 옴</th><th class="n">산 사람</th></tr></thead><tbody>${gr("y", "대전 한 사람")}${gr("n", "안 한 사람")}</tbody></table></div>` +
+    `<p class="sub" style="margin:8px 0 0">대전은 작전 1을 깬 사람만 하므로 원래 오래 하는 사람들이다. 차이가 그대로 대전의 효과는 아니다. 산 사람은 기록 전체에서 한 번이라도 산 사람.</p>`;
+  const tb = (rows, name, head) => rows.length ? `<div class="scroll"><table><thead><tr><th>${head}</th><th class="n">줄</th><th class="n">비율</th></tr></thead><tbody>` +
+    rows.map(([k, n]) => `<tr><td>${esc(name[k] || k)}</td><td class="n">${nf(n)}</td><td class="n">${pct(n, n0(p.rows))}</td></tr>`).join("") + `</tbody></table></div>` : `<p class="empty">아직 끝난 판이 없다.</p>`;
+  const fw = p.fail_why || [];
+  $("pvpendbody").innerHTML = tb(Object.entries(p.modes || {}).sort((a, b) => b[1] - a[1]), PVP_MODE, "임무") + (n0(p.rows) ? tb(p.why || [], PVP_WHY, "끝난 까닭") : "") +
+    (fw.length ? `<p class="sub" style="margin:8px 0 0">연결 실패 까닭: ${fw.map(([k, n]) => `${esc(k)} ${nf(n)}`).join(" · ")}</p>` : "");
+  const days = p.days || [], TOP = 7, today = dayKey(Date.now());
+  const head = `<thead><tr><th>날짜</th><th class="n">사람</th><th class="n">잡힘</th><th class="n">그만둠</th><th class="n">연결 실패</th><th class="n">끝난 판(줄)</th></tr></thead><tbody>`;
+  const row = d => `<tr${d.d === today ? ' class="today"' : ""}><td class="nw">${md(d.d)} (${wd(d.d)})</td><td class="n">${nf(n0(d.people))}</td><td class="n">${nf(n0(d.pvpm))}</td><td class="n">${nf(n0(d.pvpx))}</td><td class="n${n0(d.pvpf) ? " bad-c" : ""}">${nf(n0(d.pvpf))}</td><td class="n">${nf(n0(d.pvp))}</td></tr>`;
+  $("pvpdays").innerHTML = days.length ? `<div class="scroll"><table>${head}${days.slice(0, TOP).map(row).join("")}</tbody></table></div>` +
+    (days.length > TOP ? `<details class="more"><summary>그 전 ${nf(days.length - TOP)}일</summary><div class="scroll"><table>${head}${days.slice(TOP).map(row).join("")}</tbody></table></div></details>` : "") : `<p class="empty">아직 없다.</p>`;
+}
+
 function renderPay() {
   const e = evOk(), p = e && e.pay;
   if (!e || !p) { const nt = e ? `<p class="note">플레이 기록: 결제 칸이 아직 없다</p>` : evNote(); $("paysub").textContent = ""; for (const id of ["payfunnel", "payprodbody", "payproddays", "payfails", "paydays"]) $(id).innerHTML = nt; return; }
@@ -1516,7 +1563,7 @@ function renderErrors() {
 // ---------------------------------------------------------------- 시작
 
 // ---- 탭: 요약 · 플레이 · 신병·이탈 · 결제 · 반응 · 기록. #탭이름 이나 #갈래id 로 바로 열고, 마지막 탭을 기억한다
-const TABS = [["summary", "요약"], ["play", "플레이"], ["newbie", "신병·이탈"], ["pay", "결제"], ["react", "반응"], ["log", "기록"]];
+const TABS = [["summary", "요약"], ["play", "플레이"], ["newbie", "신병·이탈"], ["pay", "결제"], ["pvp", "대전"], ["react", "반응"], ["log", "기록"]];
 function secTab(id) { if (!id) return ""; if (TABS.some(t => t[0] === id)) return id; const el = document.getElementById(id), p = el && el.closest(".tabpanel"); return p ? p.id.slice(2) : ""; }
 function drawChart() { const h = S.stats || (S.snap && S.snap.hall); if (h && !$("p-summary").hidden) drawColumns($("hallchart"), h.days); drawHoursNow(); }
 function drawHoursNow() { const e = evOk(); if (e && e.hours && !$("p-play").hidden) drawHours($("hourschart"), e.hours); }

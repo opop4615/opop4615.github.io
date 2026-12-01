@@ -260,4 +260,36 @@ def summary(rows):
     s["kinds"] = [{"k": k, "clr": v["clr"], "end": v["end"], "quit": v["quit"], "bg": v["bg"], "picked": v["picked"], "offered": v["offered"],
                    "dur": sorted(v["dur"])[len(v["dur"]) // 2] if v["dur"] else None}
                   for k, v in sorted(ks.items(), key=lambda kv: order.index(kv[0]) if kv[0] in order else 99)]
+    # 명예해병대전(2026-12-01 사용자 "현황판에 대전도"): 찾기(pvpm 매칭·pvpx 기다리다 그만둠·pvpf 연결 실패)·판(pvp, 한 판에 두 사람이 한 줄씩)
+    med = lambda xs: sorted(xs)[len(xs) // 2] if xs else None
+    PK = ("pvpm", "pvpx", "pvpf", "pvp")
+    pr_ = [r for r in rows if r["e"] in PK and r.get("os") != "d"]
+    pv = [r for r in pr_ if r["e"] == "pvp"]
+    cnt = collections.Counter(r["e"] for r in pr_)
+    pdays = collections.OrderedDict()
+    for r in pr_:
+        d = pdays.setdefault(_t(r["ct"]).date().isoformat(), {"people": set(), "pvpm": 0, "pvpx": 0, "pvpf": 0, "pvp": 0})
+        d["people"].add(r["u"])
+        d[r["e"]] += 1
+    vt = lambda v: tuple(int(x) for x in re.findall(r"\d+", str(v))[:3])
+    pset = {r["u"] for r in pv}
+    buyers = {r["u"] for r in rows if r["e"] == "buy" and r.get("r") == "ok"}
+    grp = {"y": {"n": 0, "days": 0, "back": 0, "buy": 0}, "n": {"n": 0, "days": 0, "back": 0, "buy": 0}}
+    for u, rs in by.items():
+        if vt(latest(rs, "ver")) < (1, 7, 0) or latest(rs, "os") == "d":
+            continue                                   # 대전이 든 판(1.7.0)을 쓰는 사람끼리만 견준다
+        g = grp["y" if u in pset else "n"]
+        nd = len({_t(r["ct"]).date() for r in rs})
+        g["n"] += 1
+        g["days"] += nd
+        g["back"] += nd >= 2
+        g["buy"] += u in buyers
+    s["pvp"] = {"people": len({r["u"] for r in pr_}), "matched_people": len({r["u"] for r in pr_ if r["e"] == "pvpm"}), "played_people": len(pset),
+                "pvpm": cnt["pvpm"], "pvpx": cnt["pvpx"], "pvpf": cnt["pvpf"], "rows": cnt["pvp"],
+                "wait": med([int(r.get("secs") or 0) for r in pr_ if r["e"] == "pvpm"]), "giveup": med([int(r.get("secs") or 0) for r in pr_ if r["e"] == "pvpx"]),
+                "len": med([int(r.get("secs") or 0) for r in pv]),
+                "modes": dict(collections.Counter(r.get("k") or "?" for r in pv)), "why": collections.Counter(r.get("why") or "?" for r in pv).most_common(12),
+                "fail_why": collections.Counter(r.get("why") or "?" for r in pr_ if r["e"] == "pvpf").most_common(8),
+                "os": dict(collections.Counter(r.get("os") or "?" for r in pv)), "grp": grp,
+                "days": [dict(v, d=d, people=len(v["people"])) for d, v in reversed(pdays.items())]}
     return s
