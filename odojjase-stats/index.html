@@ -520,7 +520,7 @@ footer { border-top: 1px solid var(--border); padding-top: var(--s3); margin-top
       <h2>스토어 · 리뷰 · 유튜브</h2>
       <p class="sub">한국 스토어. 실제 설치 수와 판매는 앱스토어 커넥트·플레이 콘솔에서만 보인다(기록 탭의 ‘직접 볼 곳’).</p>
       <div class="pg" id="storecards" style="margin-top:0"></div>
-      <h3 class="h gap">앱스토어 순위 <span>· 애플 공개 차트(200위까지), 숫자 옆은 기준 시점 대비. 플레이는 공개 차트가 없어 못 잰다</span></h3>
+      <h3 class="h gap">앱스토어 순위 <span>· 애플 공개 차트(100위까지), 숫자 옆은 기준 시점 대비. 플레이는 공개 차트가 없어 못 잰다</span></h3>
       <div class="scroll"><table id="iosrank"></table></div>
       <div class="grid2" style="margin-top:16px"><div id="rev-ios"></div><div id="rev-play"></div></div>
       <h3 class="h gap">공식 트레일러</h3>
@@ -1584,7 +1584,7 @@ function renderStore() {
   // 앱스토어 순위: 나라 줄 × (무료·매출 × 전체 앱·게임·액션·전략) 칸
   const rk = snap.ios_rank || [], CCN = { kr: "한국", jp: "일본", us: "미국", tw: "대만", hk: "홍콩" }, GN = [["all", "전체 앱"], ["games", "게임"], ["action", "액션"], ["strategy", "전략"]];
   const cell = (cc, kind, g) => { const r = rk.find(x => x.cc === cc && x.kind === kind && x.genre === g); if (!r) return `<td class="n muted">—</td>`;
-    if (!r.rank) return `<td class="n muted">${r.of ? "200위 밖" : "못 읽음"}</td>`;
+    if (!r.rank) return `<td class="n muted">${r.of ? "100위 밖" : "못 읽음"}</td>`;
     const was = b.m[`rank.${cc}.${kind}.${g}`], d = was != null && was !== r.rank ? ` <span class="${r.rank < was ? "up" : "down"}">${r.rank < was ? "▲" : "▼"}${nf(Math.abs(was - r.rank))}</span>` : "";
     return `<td class="n"><b>${nf(r.rank)}</b>위${d}</td>`; };
   $("iosrank").innerHTML = rk.length ? `<thead><tr><th>나라</th>${GN.map(([, n]) => `<th class="n">무료 · ${n}</th>`).join("")}${GN.slice(1).map(([, n]) => `<th class="n">매출 · ${n}</th>`).join("")}</tr></thead><tbody>` +

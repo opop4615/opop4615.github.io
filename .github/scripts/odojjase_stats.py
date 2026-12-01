@@ -393,8 +393,8 @@ def ios_lookup():
             "rating": r.get("averageUserRating"), "ratings": r.get("userRatingCount", 0)}
 
 
-# 앱스토어 순위(2026-12-02 사용자 "항목별 순위"): 애플 공개 차트 피드(itunes rss, 200위까지).
-# 나라 × (무료·매출) × (전체 앱·게임·액션·전략). 200위 밖이면 None. 플레이는 공개 차트가 없어 못 잰다
+# 앱스토어 순위(2026-12-02 사용자 "항목별 순위"): 애플 공개 차트 피드(itunes rss, limit=200을 줘도 100위까지 온다).
+# 나라 × (무료·매출) × (전체 앱·게임·액션·전략). 100위 밖이면 None. 플레이는 공개 차트가 없어 못 잰다
 IOS_RANK_CC = ["kr", "jp", "us", "tw", "hk"]
 IOS_RANK_KINDS = [("free", "topfreeapplications"), ("gross", "topgrossingapplications")]
 IOS_RANK_GENRES = [("all", None), ("games", 6014), ("action", 7001), ("strategy", 7017)]
@@ -749,7 +749,7 @@ def metrics(s):
         for k in ("views", "likes", "comments"):
             if isinstance(p.get(k), int):
                 m["post.%s.%s" % (p["key"], k)] = p[k]
-    for r in s.get("ios_rank") or []:   # 순위 추이(200위 밖은 남기지 않는다)
+    for r in s.get("ios_rank") or []:   # 순위 추이(100위 밖은 남기지 않는다)
         if r.get("rank"):
             m["rank.%s.%s.%s" % (r["cc"], r["kind"], r["genre"])] = r["rank"]
     a = s.get("ios") or {}
