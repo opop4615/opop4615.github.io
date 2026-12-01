@@ -33,6 +33,7 @@ HALL_CACHE = "hall_rows.json"
 # 칸이 바뀌면 hall()이 한 번 통째로 다시 읽는다. 페이지의 fsRow()와 맞춘다
 # cc: 기기 지역 설정의 나라(1.7.0부터, 명부 국기). 칸이 바뀌면 한 번 통째로 다시 읽는다(명부 약 7천 줄)
 HALL_COLS = ["id", "at", "uid", "name", "senior", "rank", "kills", "drowned", "islands", "risk", "score", "win", "ver", "paint", "mods", "mvp", "mvpd", "top", "why", "secs", "cc"]
+HALL_V = 2   # 2: hall_row가 cc를 빠뜨리던 것(12-01) — 올리면 한 번 통째로 다시 읽는다
 HALL_FIELDS = ["at", "uid", "name", "senior", "rank", "kills", "drowned", "islands", "risk", "score", "win", "ver", "paint", "mods", "mvp", "mvpd", "top", "why", "secs", "cc"]
 HALL_OVERLAP = timedelta(minutes=30)  # 규칙(firestore.rules)이 기록의 시각을 서버 시계 ±10분까지 받는다 — 늦은 시계로 올라온 줄을 안 놓치게 겹쳐 읽는다
 HALL_EPOCH = "2000-01-01T00:00:00Z"
@@ -163,7 +164,7 @@ def hall_row(d):
     return {"id": d.get("name", "").split("/")[-1], "at": r["at"], "uid": txt("uid", 64), "name": txt("name", 16), "senior": txt("senior", 16),
             "rank": num("rank"), "kills": num("kills"), "drowned": num("drowned"), "islands": num("islands"), "risk": num("risk"), "score": num("score"),
             "win": r.get("win") is True, "ver": txt("ver", 12), "paint": txt("paint", 16), "mods": arr("mods", 80, 24), "mvp": txt("mvp", 16),
-            "mvpd": num("mvpd"), "top": arr("top", 3, 40), "why": txt("why", 16), "secs": num("secs")}
+            "mvpd": num("mvpd"), "top": arr("top", 3, 40), "why": txt("why", 16), "secs": num("secs"), "cc": txt("cc", 2)}
 
 
 def hall_since(since):
@@ -201,7 +202,7 @@ def hall(out):
     rows, full = {}, ""
     try:
         c = json.load(open(path))
-        if c.get("cols") == HALL_COLS:  # 칸이 달라졌으면 아래에서 통째로 다시 읽는다
+        if c.get("cols") == HALL_COLS and c.get("v") == HALL_V:  # 칸이나 읽는 법이 달라졌으면 아래에서 통째로 다시 읽는다
             rows = {r[0]: dict(zip(c["cols"], r)) for r in c["rows"]}
             full = c.get("full", "")
     except Exception:
@@ -221,7 +222,7 @@ def hall(out):
         # 새 줄을 못 읽었으면(한도 초과 등) 모아 둔 줄로 요약한다 — 숫자가 비지 않고 조금 낡을 뿐이다
         errors.append({"what": "명예해병 명부 새 기록", "why": why(e)})
     body = sorted(rows.values(), key=lambda r: (hall_time(r["at"]), r["id"]))
-    json.dump({"at": now_iso(), "full": full, "cols": HALL_COLS, "rows": [[r.get(k) for k in HALL_COLS] for r in body]},
+    json.dump({"at": now_iso(), "full": full, "cols": HALL_COLS, "v": HALL_V, "rows": [[r.get(k) for k in HALL_COLS] for r in body]},
               open(path, "w"), ensure_ascii=False, separators=(",", ":"))
     return hall_summary(body)
 
