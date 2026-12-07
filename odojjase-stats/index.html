@@ -458,6 +458,14 @@ footer { border-top: 1px solid var(--border); padding-top: var(--s3); margin-top
 
   <!-- 결제 -->
   <div class="tabpanel" id="p-pay" role="tabpanel" hidden>
+    <section class="card" id="payhours">
+      <div class="card-h">
+        <h2>시간대별 결제 <small>플레이 기록 · 한국 시각 · 원화 정가로 셈</small></h2>
+        <div class="legend"><span><i style="background:var(--series)"></i>오늘</span><span><i class="ln yday"></i>전일</span><span><i class="ln wk"></i>전주 같은 요일</span><span><i class="ln"></i>앞 7일 평균</span></div>
+      </div>
+      <p class="sub" id="payhourssub"></p>
+      <div class="chart" id="payhourschart"></div>
+    </section>
     <section class="card" id="payfun">
       <h2>사기까지 <small>플레이 기록 · 사람 수</small></h2>
       <p class="sub" id="paysub"></p>
@@ -1156,7 +1164,17 @@ function renderPvp() {
     (days.length > TOP ? `<details class="more"><summary>그 전 ${nf(days.length - TOP)}일</summary><div class="scroll"><table>${head}${days.slice(TOP).map(row).join("")}</tbody></table></div></details>` : "") : `<p class="empty">아직 없다.</p>`;
 }
 
+function renderPayHoursSub() {
+  const e = evOk(), hs = e && e.pay_hours;
+  if (!hs) { $("payhourssub").textContent = e ? "다음 수집부터 나온다" : ""; $("payhourschart").innerHTML = ""; return; }
+  const upto = arr => (arr || []).slice(0, (hs.now ?? 23) + 1).reduce((a, b) => a + b, 0);
+  const sumUp = (arr, nm) => arr && arr.length ? ` · ${nm} ₩${nf(upto(arr))}` : ` · ${nm} 기록 없음`;
+  const peak = (hs.avg7 || []).reduce((bi, v, i, a) => v > a[bi] ? i : bi, 0);
+  $("payhourssub").textContent = `시간마다 결제 금액(이름을 정한 사람, 해외 결제도 원화 정가로 셈). 평균은 앞 ${nf(hs.ndays)}일, 결제가 가장 많은 시간은 ${peak}시. 지금(${hs.now}시)까지 합: 오늘 ₩${nf(upto(hs.today))}${sumUp(hs.yday, "전일")}${sumUp(hs.wk, "전주 같은 요일")} · 평균 ₩${nf(Math.round(upto(hs.avg7)))}. 막대를 누르면 그 시간 숫자.`;
+  drawHoursNow();
+}
 function renderPay() {
+  renderPayHoursSub();
   const e = evOk(), p = e && e.pay;
   if (!e || !p) { const nt = e ? `<p class="note">플레이 기록: 결제 칸이 아직 없다</p>` : evNote(); $("paysub").textContent = ""; for (const id of ["payfunnel", "payprodbody", "payproddays", "payfails", "paydays"]) $(id).innerHTML = nt; return; }
   $("paysub").textContent = `플레이 기록 ${nf(e.people)}명 가운데. 꽃봉 권유는 작전 1 첫 보스 섬을 넘긴 뒤(1.5.3부터 보스 섬에서 두 번 졌을 때도) 처음 온 메인 화면에서 한 번 뜬다. 1.5.3부터 훈장 모자람 화면에도 꽃봉이 있다.`;
@@ -1373,7 +1391,7 @@ function drawColumns(el, days) {
   const y = v => pt + (H - pt - pb) * (1 - v / top);
   const seg = (x, yb, yt, round, fill) => { const hh = yb - yt; if (hh <= 0) return ""; const r = round ? Math.min(4, hh, barW / 2) : 0; return `<path d="M${x},${yb} V${yt + r} Q${x},${yt} ${x + r},${yt} H${x + barW - r} Q${x + barW},${yt} ${x + barW},${yt + r} V${yb} Z" fill="${fill}"/>`; };
   let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="날짜별 플레이한 사람 수">`;
-  for (let v = 0; v <= top; v += step) s += `<line x1="${pl}" x2="${W - pr}" y1="${y(v)}" y2="${y(v)}" stroke="${v ? "var(--grid)" : "var(--axis)"}" stroke-width="1"/><text x="${pl - 6}" y="${y(v) + 4}" font-size="11" fill="var(--muted)" text-anchor="end" style="font-variant-numeric:tabular-nums">${v}</text>`;
+  for (let v = 0; v <= top; v += step) s += `<line x1="${pl}" x2="${W - pr}" y1="${y(v)}" y2="${y(v)}" stroke="${v ? "var(--grid)" : "var(--axis)"}" stroke-width="1"/><text x="${pl - 6}" y="${y(v) + 4}" font-size="11" fill="var(--muted)" text-anchor="end" style="font-variant-numeric:tabular-nums">${o.u === "원" ? (v >= 10000 ? v / 10000 + "만" : nf(v)) : v}</text>`;
   const maxI = days.findIndex(d => d.people === max), last = days.length - 1, every = days.length <= 16;
   days.forEach((d, i) => {
     const cx = pl + bw * i + bw / 2, x = cx - barW / 2, old = d.people - d.new;
@@ -1612,16 +1630,18 @@ function renderErrors() {
 const TABS = [["summary", "요약"], ["play", "플레이"], ["newbie", "신병·이탈"], ["pay", "결제"], ["pvp", "대전"], ["react", "반응"], ["log", "기록"]];
 function secTab(id) { if (!id) return ""; if (TABS.some(t => t[0] === id)) return id; const el = document.getElementById(id), p = el && el.closest(".tabpanel"); return p ? p.id.slice(2) : ""; }
 function drawChart() { const h = S.stats || (S.snap && S.snap.hall); if (h && !$("p-summary").hidden) drawColumns($("hallchart"), h.days); drawHoursNow(); }
-function drawHoursNow() { const e = evOk(); if (e && e.hours && !$("p-play").hidden) drawHours($("hourschart"), e.hours); }
+function drawHoursNow() { const e = evOk(); if (e && e.hours && !$("p-play").hidden) drawHours($("hourschart"), e.hours); if (e && e.pay_hours && !$("p-pay").hidden) drawHours($("payhourschart"), e.pay_hours, PAYH); }
+const PAYH = { u: "원", r: "결제", f: nf, aria: "시간대별 결제 금액, 오늘·전일·전주 같은 요일·앞 7일 평균" };
 
 // 시간대별 플레이(2026-11-24): 막대 = 오늘 시간마다 플레이한 사람, 선 = 앞 7일 같은 시간 평균. 지금 시각 뒤는 오늘 막대가 없다
-function drawHours(el, hs) {
+function drawHours(el, hs, o) {
+  o = o || { u: "명", r: "출격", f: nf, aria: "시간대별 플레이한 사람 수, 오늘과 앞 7일 평균" };
   const W = Math.max(300, el.clientWidth || 600), H = 200, pl = 34, pr = 8, pt = 18, pb = 26;
   const today = hs.today || [], avg = hs.avg7 || [], yd = hs.yday || [], wk = hs.wk || [], nowH = hs.now ?? 23;
-  const max = Math.max(1, ...today, ...avg, ...yd, ...wk), step = [1, 2, 5, 10, 20, 50, 100, 200, 500].find(s => max / s <= 5) || 1000;
+  const max = Math.max(1, ...today, ...avg, ...yd, ...wk), step = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000].find(s => max / s <= 5) || 200000;
   const top = Math.ceil(max / step) * step, bw = (W - pl - pr) / 24, barW = Math.max(3, Math.min(22, bw * 0.62));
   const y = v => pt + (H - pt - pb) * (1 - v / top);
-  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="시간대별 플레이한 사람 수, 오늘과 앞 7일 평균">`;
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${o.aria}">`;
   for (let v = 0; v <= top; v += step) s += `<line x1="${pl}" x2="${W - pr}" y1="${y(v)}" y2="${y(v)}" stroke="${v ? "var(--grid)" : "var(--axis)"}" stroke-width="1"/><text x="${pl - 6}" y="${y(v) + 4}" font-size="11" fill="var(--muted)" text-anchor="end" style="font-variant-numeric:tabular-nums">${v}</text>`;
   for (let h = 0; h < 24; h++) {
     const cx = pl + bw * h + bw / 2, x = cx - barW / 2, v = today[h] || 0;
@@ -1638,9 +1658,9 @@ function drawHours(el, hs) {
   const show = ev => {
     const t = ev.target.closest("rect[data-h]"); if (!t) { tip.style.opacity = 0; return; }
     const h = +t.dataset.h, k = svg.getBoundingClientRect().width / W;
-    const tv = h <= nowH ? `오늘 ${nf(today[h] || 0)}명 · 출격 ${nf((hs.today_runs || [])[h] || 0)}${h === nowH ? " (지금 시간, 아직 도는 중)" : ""}` : "오늘은 아직";
-    const pv = (arr, runs, nm) => arr.length ? ` · ${nm} ${nf(arr[h] || 0)}명 · 출격 ${nf((runs || [])[h] || 0)}` : ` · ${nm} 기록 없음`;
-    tip.innerHTML = `<b>${h}시</b> · ${tv}${pv(yd, hs.yday_runs, "전일")}${pv(wk, hs.wk_runs, "전주 같은 요일")} · 7일 평균 ${nf(avg[h] || 0)}명 · 출격 ${nf((hs.avg7_runs || [])[h] || 0)}`;
+    const tv = h <= nowH ? `오늘 ${o.f(today[h] || 0)}${o.u} · ${o.r} ${nf((hs.today_runs || [])[h] || 0)}${h === nowH ? " (지금 시간, 아직 도는 중)" : ""}` : "오늘은 아직";
+    const pv = (arr, runs, nm) => arr.length ? ` · ${nm} ${o.f(arr[h] || 0)}${o.u} · ${o.r} ${nf((runs || [])[h] || 0)}` : ` · ${nm} 기록 없음`;
+    tip.innerHTML = `<b>${h}시</b> · ${tv}${pv(yd, hs.yday_runs, "전일")}${pv(wk, hs.wk_runs, "전주 같은 요일")} · 7일 평균 ${o.f(avg[h] || 0)}${o.u} · ${o.r} ${nf((hs.avg7_runs || [])[h] || 0)}`;
     const half = tip.offsetWidth / 2, cxp = (pl + bw * h + bw / 2) * k;
     tip.style.left = `${Math.max(half, Math.min(svg.getBoundingClientRect().width - half, cxp))}px`; tip.style.top = `${y(Math.max(today[h] || 0, avg[h] || 0, yd[h] || 0, wk[h] || 0)) * k}px`; tip.style.opacity = 1;
   };
@@ -1654,7 +1674,7 @@ function setTab(t, keepHash) {
   store.set("tab", t);
   if (!keepHash && !$("sheet").classList.contains("on") && location.hash !== "#" + t) history.replaceState(history.state, "", location.pathname + location.search + "#" + t);
   if (t === "summary" && was !== t) drawChart();
-  if (t === "play" && was !== t) drawHoursNow();
+  if ((t === "play" || t === "pay") && was !== t) drawHoursNow();
 }
 function fromHash() {
   const h = decodeURIComponent(location.hash.slice(1));

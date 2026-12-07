@@ -170,6 +170,25 @@ def summary(rows):
         s["hours"][key + "_runs"] = [hr.get((d, h), 0) for h in range(24)] if has else []
         s["hours"][key + "_d"] = d
 
+    # 시간대별 결제(2026-12-07 사용자 "플레이처럼 결제도"): 시마다 결제 금액(한국 가격표로 셈, 해외 결제도 원화 정가)·건수.
+    # 오늘·전일·전주 같은 요일·앞 7일 평균(기록이 있던 날만 나눈다)
+    PRICE = {"welcome_set": 5500, "remove_ads": 4400, "medals_small": 3300, "medals_medium": 8800, "medals_large": 19000}
+    pw = collections.Counter(); pn = collections.Counter()
+    for r in rows:
+        if r["e"] == "buy" and r.get("r") == "ok":
+            t = _t(r["ct"]); k = (t.date().isoformat(), t.hour)
+            pw[k] += PRICE.get(r.get("p") or "", 0); pn[k] += 1
+    s["pay_hours"] = {"today": [pw.get((td, h), 0) for h in range(24)], "today_runs": [pn.get((td, h), 0) for h in range(24)],
+                      "avg7": [round(sum(pw.get((d, h), 0) for d in prev) / len(prev)) if prev else 0 for h in range(24)],
+                      "avg7_runs": [round(sum(pn.get((d, h), 0) for d in prev) / len(prev), 1) if prev else 0 for h in range(24)],
+                      "ndays": len(prev), "now": datetime.now(KST).hour}
+    for key, back in (("yday", 1), ("wk", 7)):
+        d = (today - timedelta(days=back)).isoformat()
+        has = any((d, h) in hp for h in range(24))
+        s["pay_hours"][key] = [pw.get((d, h), 0) for h in range(24)] if has else []
+        s["pay_hours"][key + "_runs"] = [pn.get((d, h), 0) for h in range(24)] if has else []
+        s["pay_hours"][key + "_d"] = d
+
     # 새로 온 사람(첫 줄에서 끝낸 판 0)의 길
     new = {u: rs for u, rs in by.items() if (rs[0].get("n") or 0) == 0}
     has = lambda rs, f: any(f(r) for r in rs)
