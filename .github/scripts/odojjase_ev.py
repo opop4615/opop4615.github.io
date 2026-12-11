@@ -7,13 +7,14 @@ ev는 규칙(firestore.rules)이 공개 읽기를 막고 수집기 전용 익명
 uid는 비밀값으로 섞은 짧은 열쇠로 바꿔 둔다 — 공개 명부의 uid·닉네임과 이어 붙일 수 없게(누가 무엇을 사려 했는지가 드러나지 않게).
 페이지에는 요약(latest.json의 ev)만 보인다.
 """
-import collections, hashlib, hmac, json, os, re, urllib.request
+import collections, gzip, hashlib, hmac, json, os, re, urllib.request
 from datetime import datetime, timedelta, timezone
 
 API_KEY = "AIzaSyCWkmK0EDYP_cQ-kxQPUPKFb1TS2i0aspY"  # 게임에 박혀 나가는 공개 웹 키(hall.gd와 같다)
 FS = "https://firestore.googleapis.com/v1/projects/odojjase/databases/(default)/documents"
 KST = timezone(timedelta(hours=9))
-EV_CACHE = "ev_rows.json"
+EV_CACHE = "ev_rows.json.gz"       # 2026-12-11: 그냥 json이 100MB를 넘어 깃허브가 받지 않아 gzip으로(옛 ev_rows.json은 읽고 지운다)
+EV_CACHE_OLD = "ev_rows.json"
 COLS = ["id", "ct", "u", "e", "ver", "os", "n", "m", "d", "op", "i", "k", "secs", "why", "win", "rev", "q", "s", "y", "p", "r", "rd", "pr", "first", "c", "md", "dep"]
 OVERLAP = timedelta(minutes=30)   # 규칙이 시각을 서버 시계 ±10분까지 받는다
 FAILS = 20
@@ -82,8 +83,9 @@ def read(out, errors):
     salt = hashlib.sha256(("odojjase-ev:" + refresh).encode()).digest()
     path = os.path.join(out, EV_CACHE)
     rows = {}
+    old = os.path.join(out, EV_CACHE_OLD)
     try:
-        c = json.load(open(path))
+        c = json.load(gzip.open(path, "rt", encoding="utf-8")) if os.path.exists(path) else json.load(open(old))
         if c.get("cols") == COLS:
             rows = {r[0]: dict(zip(COLS, r)) for r in c["rows"]}
     except Exception:
@@ -94,7 +96,10 @@ def read(out, errors):
     for r in _since(tok, salt, since):
         rows[r["id"]] = r
     body = sorted(rows.values(), key=lambda r: (r["ct"], r["id"]))
-    json.dump({"cols": COLS, "rows": [[r.get(k) for k in COLS] for r in body]}, open(path, "w"), ensure_ascii=False, separators=(",", ":"))
+    with gzip.open(path, "wt", encoding="utf-8", compresslevel=9) as f:
+        json.dump({"cols": COLS, "rows": [[r.get(k) for k in COLS] for r in body]}, f, ensure_ascii=False, separators=(",", ":"))
+    if os.path.exists(old):
+        os.remove(old)
     return summary(body)
 
 
